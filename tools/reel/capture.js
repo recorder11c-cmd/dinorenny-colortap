@@ -2,7 +2,7 @@
 const { chromium } = require('playwright'); const fs = require('fs');
 (async () => {
   const char = process.argv[2] || 'sue', secs = +(process.argv[3] || 11), base = process.argv[4] || 'https://charamarl.com/run.html';
-  const browser = await chromium.launch(); const page = await browser.newPage({ viewport:{ width:1100, height:720 }, deviceScaleFactor:2 });
+  const browser = await chromium.launch(process.env.PW_CHANNEL ? { channel: process.env.PW_CHANNEL } : {}); const page = await browser.newPage({ viewport:{ width:1100, height:720 }, deviceScaleFactor:2 });
   page.on('pageerror', e => console.log('pageerror', e.message));
   await page.goto(`${base}?char=${char}&internal=1`, { waitUntil:'networkidle' });
   await page.waitForFunction(() => window.DRRUN && document.fonts && document.fonts.status === 'loaded'); await page.waitForTimeout(500);

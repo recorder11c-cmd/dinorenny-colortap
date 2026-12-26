@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>CHARAMARL recruit reel</title>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800;900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+// 作家募集リール(IG・12.5秒)。作家の作品は使わない。draw(t) は t秒の絵を毎回ゼロから描く(状態を持たない)ので、どの秒でも静止画が取れる
+// 構成: ①作品の入口、増やしませんか → ②作品から活動場所へ(ボタンが生える) → ③条件4つ → ④ロゴ板とURL
+// 縛り(STILLS_REVIEW.md): 差し色はオレンジ1色(ロゴのオレンジ+紫は1組)・グロー/粒子なし・ばねは行き過ぎ5%以内・四隅に置かない・文字は x120〜960 / y250〜1500
+const W = 1080, H = 1920, cv = document.getElementById('cv'), g = cv.getContext('2d');
+const CFG = window.REEL_CFG || {
+  label:'クリエイター募集',
+  hook:['作品の入口、', '増やしませんか。'],
+  card:'あなたの作品',
+  to:['作品から、', 'あなたの活動場所へ。'],
+  buttons:['Instagramで作品を見る', 'Xを見る', '作家のショップを見る', 'リンク集を見る'],
+  terms:[['掲載は無料・1点から', 'ギャラリー掲載だけでもOK'], ['グッズは希望する方だけ', '受注生産・作家さんの費用・在庫ゼロ'], ['AIの学習に使いません', '規約に明記・AIクローラーもブロック'], ['生成AI作品は掲載しません', '手で生み出された作品の場所です']],
+  endTitle:'クリエイター募集', endSub:'掲載は無料・1点から', url:'charamarl.com/apply.html', total:12.5,
+};
+const BG = '#FFF7EE', INK = '#1B1B1F', SUB = '#6B6660', OR = '#F97316', PU = '#8B5CF6';
+const F = '"M PLUS Rounded 1c", sans-serif', FL = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+// ばね(減衰比0.72・約0.35秒で収まる・行き過ぎ3.8%)。t<0 は0
+function spring(t){ if (t <= 0) return 0; const Z = .72, WN = 4 / (Z * .35), WD = WN * Math.sqrt(1 - Z * Z); return 1 - Math.exp(-Z * WN * t) * (Math.cos(WD * t) + Z * WN / WD * Math.sin(WD * t)); }
+const easeIn = x => { x = clamp(x); return x * x * x; };   // 退場は速く
+function rr(x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+// 文字列を幅 maxW に収まる大きさで描く
+function fitText(txt, x, y, size, weight, col, maxW = 800, font = F){
+  let s = size; g.font = `${weight} ${s}px ${font}`; while (g.measureText(txt).width > maxW && s > 24){ s -= 2; g.font = `${weight} ${s}px ${font}`; }
+  g.fillStyle = col; g.fillText(txt, x, y);
+}
+// 入場: 下から寄ってばねで止まる。退場: 上へ速く抜ける
+function enter(t0, t1, fn){ return (t) => { const a = spring(t - t0), b = t1 == null ? 0 : easeIn((t - t1) / .28); if (a <= 0 || b >= 1) return; g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(0, (1 - a) * 46 - b * 70); fn(t, a); g.restore(); }; }
+
+// --- ① ラベルと問いかけ(0〜1.75s)。0フレーム目から動いているよう、開始を少し前にずらす
+const label = (t) => { const a = spring(t + .25), b = t > 8.9 ? easeIn((t - 8.9) / .28) : 0; if (b >= 1) return; g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.textAlign = 'center';
+  g.font = `900 40px ${F}`; const w = g.measureText(CFG.label).width + 64; g.fillStyle = OR; rr(540 - w/2, 286, w, 68, 34); g.fill(); g.fillStyle = '#fff'; g.fillText(CFG.label, 540, 334); g.restore(); };
+const hook = [0, 1].map(i => enter(-.12 + i * .14, 1.7, () => { g.textAlign = 'center'; fitText(CFG.hook[i], 540, 520 + i * 116, 96, 900, INK); }));
+// --- あなたの作品カード(0〜4.6s): ①では中央に大きく、②では上に寄って小さくなる
+function card(t){
+  const a = spring(t + .2), m = spring(t - 1.75), b = easeIn((t - 4.45) / .3); if (a <= 0 || b >= 1) return;
+  const s = (420 - 120 * m) * (.6 + .4 * a), cx = 540, cy = 1040 - 180 * m + (1 - a) * 120;
+  g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(cx, cy - b * 80); g.rotate((1 - m) * -.04);
+  g.fillStyle = 'rgba(27,27,31,.14)'; rr(-s/2 + 8, -s/2 + 12, s, s, 28); g.fill();
+  g.fillStyle = '#fff'; rr(-s/2, -s/2, s, s, 28); g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
+  g.setLineDash([14, 12]); g.lineWidth = 4; g.strokeStyle = 'rgba(27,27,31,.35)'; rr(-s/2 + 28, -s/2 + 28, s - 56, s - 56, 16); g.stroke(); g.setLineDash([]);
+  g.textAlign = 'center'; g.font = `900 ${Math.round(s * .11)}px ${F}`; g.fillStyle = INK; g.fillText(CFG.card, 0, s * .04);
+  g.restore();
+}
+// --- ② 作品から活動場所へ(1.85〜4.6s): 問いかけが抜けたあとに見出し、ボタンが1つずつ生える
+const to = [0, 1].map(i => enter(1.85 + i * .12, 4.4, () => { g.textAlign = 'center'; fitText(CFG.to[i], 540, 470 + i * 100, 80, 900, INK); }));
+function buttons(t){
+  const b = easeIn((t - 4.4) / .3); if (b >= 1) return;
+  CFG.buttons.forEach((txt, i) => {
+    const t0 = 2.35 + i * .38, a = spring(t - t0); if (a <= 0) return;
+    const y = 1110 + i * 100, w = 680, x = 540 - w/2, hit = clamp(1 - (t - t0) / .35);   // 生えた瞬間だけオレンジで塗り、白に戻す
+    g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(0, (1 - a) * -60 - b * 60);
+    g.strokeStyle = 'rgba(27,27,31,.3)'; g.setLineDash([6, 10]); g.lineWidth = 4; g.beginPath(); g.moveTo(540, y - 22); g.lineTo(540, y - 36); g.stroke(); g.setLineDash([]);
+    g.fillStyle = hit > 0 ? `rgba(249,115,22,${hit})` : '#fff'; rr(x, y - 24, w, 80, 40); g.fill(); if (hit < 1){ g.fillStyle = `rgba(255,255,255,${1 - hit})`; g.fill(); }
+    g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
+    g.textAlign = 'center'; g.font = `900 40px ${F}`; g.fillStyle = INK; g.fillText(txt + '  →', 540, y + 30);
+    g.restore();
+  });
+}
+// --- ③ 条件(4.75〜9.0s): 1枚0.85秒ごとに積む。積み終わったら全体をゆっくり寄せる
+function terms(t){
+  const b = easeIn((t - 8.9) / .3); if (b >= 1 || t < 4.6) return;
+  const push = 1 + .012 * Math.max(0, t - 7.4);
+  g.save(); g.translate(540, 900); g.scale(push, push); g.translate(-540, -900);
+  CFG.terms.forEach(([big, small], i) => {
+    const a = spring(t - (4.75 + i * .85)); if (a <= 0) return;
+    const y = 470 + i * 200, w = 820, x = 540 - w/2;
+    g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(540, y + 85); g.scale(.9 + .1 * a, .9 + .1 * a); g.translate(-540, -(y + 85)); g.translate(-b * 0, -b * 60);
+    g.fillStyle = 'rgba(27,27,31,.12)'; rr(x + 6, y + 10, w, 170, 30); g.fill();
+    g.fillStyle = '#fff'; rr(x, y, w, 170, 30); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
+    g.fillStyle = OR; g.beginPath(); g.arc(x + 62, y + 85, 26, 0, 7); g.fill();
+    g.strokeStyle = '#fff'; g.lineWidth = 7; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + 49, y + 86); g.lineTo(x + 59, y + 96); g.lineTo(x + 76, y + 75); g.stroke();
+    g.textAlign = 'left'; fitText(big, x + 112, y + 80, 56, 900, INK, w - 140); fitText(small, x + 112, y + 136, 38, 800, SUB, w - 140);
+    g.restore();
+  });
+  g.restore();
+}
+// --- ④ ロゴ板(9.15s〜): ばねで出て、そのあともゆっくり寄る
+// --- ④の背景: ギャラリーの作品60枚と空きカード12枚(点線の枠と＋)が降って画面を埋める
+// 作品は背景として多数を一度に見せるだけ(1点を主役にしない: 10/23 ユーザー決定)。画像は ../gallery/img の全体を収めたカード(切り抜きなし)
+// 物理演算は使わず、落ちる時刻と止まる位置を先に決めておく(draw(t) を状態なしのまま保つ)
+const SLOTS = (() => { let r = 20261023 >>> 0; const R = () => (r = (r * 1664525 + 1013904223) >>> 0) / 4294967296;
+  const a = []; for (let i = 0; i < 72; i++) a.push({ x: 30 + R() * 1020, y: -40 + R() * 2000, s: 140 + R() * 90, ang: (R() - .5) * .9, spin: (R() - .5) * .8, empty: i % 6 === 5 });
+  a.sort((p, q) => q.y - p.y);   // 下から積もるように、下のカードほど先に落とす
+  a.forEach((c, i) => { const k = i / (a.length - 1); c.t0 = 9.15 + 1.5 * (k * .55 + k * k * .45); }); return a; })();
+function slots(t){
+  for (const c of SLOTS){
+    const dt = t - c.t0; if (dt <= 0) continue;
+    const y0 = -c.s, fall = Math.sqrt(2 * (c.y - y0) / 7000), land = dt >= fall;   // 重力 7000px/s²
+    const y = land ? c.y - 14 * Math.exp(-9 * (dt - fall)) * Math.sin(Math.PI * clamp((dt - fall) / .18)) : y0 + 3500 * dt * dt;
+    const ang = c.ang + c.spin * (1 - clamp(dt / fall));
+    g.save(); g.translate(c.x, y); g.rotate(ang); const h = c.s / 2;
+    g.fillStyle = 'rgba(27,27,31,.12)'; rr(-h + 5, -h + 8, c.s, c.s, 18); g.fill();
+    g.fillStyle = '#fff'; rr(-h, -h, c.s, c.s, 18); g.fill(); g.lineWidth = 4; g.strokeStyle = INK; g.stroke();
+    if (c.im){ g.save(); rr(-h + 9, -h + 9, c.s - 18, c.s - 18, 10); g.clip(); g.drawImage(c.im, -h + 9, -h + 9, c.s - 18, c.s - 18); g.restore(); g.restore(); continue; }
+    g.setLineDash([10, 9]); g.lineWidth = 3; g.strokeStyle = 'rgba(27,27,31,.3)'; rr(-h + 16, -h + 16, c.s - 32, c.s - 32, 10); g.stroke(); g.setLineDash([]);
+    g.strokeStyle = OR; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.moveTo(-14, 0); g.lineTo(14, 0); g.moveTo(0, -14); g.lineTo(0, 14); g.stroke();
+    g.restore();
+  }
+}
+function endBoard(t){
+  const lt = t - 9.15; if (lt <= 0) return; const sc = .97 * spring(lt) * (1 + .012 * Math.max(0, lt - .45));
+  g.save(); g.translate(540, 880); g.scale(sc, sc);
+  g.fillStyle = 'rgba(27,27,31,.14)'; rr(-410 + 10, -360 + 16, 820, 720, 44); g.fill(); g.fillStyle = '#fff'; rr(-410, -360, 820, 720, 44); g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `80px ${F}`; g.fillText('🎪', 0, -250);
+  g.textAlign = 'left'; g.font = `800 104px ${FL}`; const sp = .10 * 104, wA = g.measureText('CHARA').width + sp * 5, wB = g.measureText('MARL').width + sp * 3;
+  const spaced = (txt, x, col) => { g.fillStyle = col; for (const ch of txt){ g.fillText(ch, x, -130); x += g.measureText(ch).width + sp; } return x; };
+  spaced('MARL', spaced('CHARA', -(wA + wB) / 2, OR), PU);
+  g.textAlign = 'center'; g.font = `900 76px ${F}`; g.fillStyle = INK; g.fillText(CFG.endTitle, 0, 10);
+  g.font = `800 42px ${F}`; g.fillStyle = SUB; g.fillText(CFG.endSub, 0, 100);
+  g.fillStyle = OR; rr(-330, 170, 660, 96, 48); g.fill(); g.font = `800 44px ${FL}`; g.fillStyle = '#fff'; g.fillText(CFG.url, 0, 220);
+  g.textBaseline = 'alphabetic'; g.restore();
+}
+function draw(t){
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(27,27,31,.06)'; for (let y = 40; y < H; y += 80) for (let x = 40; x < W; x += 80){ g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
+  label(t);
+  const push = 1 + .01 * t;   // ①②も止めない: ゆっくり寄り続ける(場面の境で倍率を戻すとカードが跳ねる)
+  g.save(); g.translate(540, 900); g.scale(push, push); g.translate(-540, -900); hook.forEach(f => f(t)); card(t); to.forEach(f => f(t)); buttons(t); g.restore();
+  terms(t); slots(t); endBoard(t);
+}
+// 作品画像を先に読み込んで、空きでないカードに割り当てる(並びは固定の乱数で決める)
+async function loadWorks(){
+  let cards = []; try { cards = await (await fetch('../gallery/cards.json')).json(); } catch (e) { return; }
+  let r = 1023 >>> 0; const R = () => (r = (r * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let i = cards.length - 1; i > 0; i--){ const j = Math.floor(R() * (i + 1)); [cards[i], cards[j]] = [cards[j], cards[i]]; }
+  const ims = (await Promise.all(cards.map(c => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = '../gallery/img/' + c.id + '.jpg'; })))).filter(Boolean);
+  let k = 0; for (const c of SLOTS) if (!c.empty && ims.length) c.im = ims[k++ % ims.length];
+}
+(async () => { await loadWorks(); await document.fonts.load('900 96px "M PLUS Rounded 1c"'); await document.fonts.load('800 40px "M PLUS Rounded 1c"'); draw(0); window.REEL_READY = true; })();
+window.REEL = { draw, total: CFG.total };
+</script></body></html>

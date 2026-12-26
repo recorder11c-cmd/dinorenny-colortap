@@ -8,3 +8,12 @@ sheet*.png
 all_sheets.png
 *.ttf
 package-lock.json
+stills_*.png
+smartball/events.json
+smartball/scan*.json
+parade/events.json
+xmas/out/
+frames_*/
+log12_*.txt
+render12_log.txt
+bf/img/

@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>CHARAMARL BLACK FRIDAY reel</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@800;900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+// ブラックフライデーのリール（IG・1080×1920）。太い文字を次々に切り替える構成。
+// draw(t) は状態を持たない（どの秒でも静止画が取れる）。文言・日付・金額は CFG だけを直す。
+const W = 1080, H = 1920, cv = document.getElementById('cv'), g = cv.getContext('2d');
+// ?mode=canvas ＝ セール後の版（ブラックフライデーの場面を抜いた、キャンバスアートの紹介）。数は入れない（絵が増えても古くならないように）
+const QS = new URLSearchParams(location.search), CANVAS = QS.get('mode') === 'canvas';
+const CFG = {
+  total: CANVAS ? 10.7 : 12.6,
+  off: '¥500', min: '¥3,000', price: '¥3,300', code: 'BLACK500',
+  from: '11/27', to: '11/30', days: '4日間だけ', until: '11/30（月）まで',
+  artists: 12, works: 30,
+  sample: '見本：DinoRenny「旅する恐竜スーさん」',
+  // 終わりの板の最後の札。IG は既定、X 用は ?cta=charamarl.com のように差し替える（Xではプロフィールのリンクに誘導しない）
+  cta: QS.get('cta') || 'プロフィールのリンクから',
+};
+const D = '"Dela Gothic One", "M PLUS Rounded 1c", sans-serif', M = '"M PLUS Rounded 1c", sans-serif';
+const K = '#0B0B0F', WH = '#FFFFFF', YE = '#FFE600', PK = '#FF2E88', BL = '#1F3BFF', GR = '#19E26B', OR = '#FF8A00', PU = '#8E4ED9';
+let works = [], imgs = {}, photo = null;
+
+// ---- 小道具 ----
+const cl = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const prog = (t, a, d) => cl((t - a) / d);
+const outBack = x => { const c = 2.2; x = cl(x); return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const outCubic = x => 1 - Math.pow(1 - cl(x), 3);
+function rnd(seed){ let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
+// 叩きつける: 大きく出て一瞬で定位置に
+function slam(t, a){ const p = prog(t, a, .16); return t < a ? 0 : 1 + 1.7 * Math.pow(1 - p, 3); }
+function shake(t, a, amp = 18){ const d = t - a; if (d < 0 || d > .35) return [0, 0]; const k = amp * Math.pow(1 - d / .35, 2); return [Math.sin(d * 95) * k, Math.cos(d * 80) * k]; }
+function fit(text, font, maxW, maxPx){ g.font = `100px ${font}`; const w = g.measureText(text).width; return Math.min(maxPx, 100 * maxW / w); }
+// 文字（任意でふち）。中心 (x,y)・倍率 s・回転 r
+function word(text, x, y, px, font, fill, o = {}){
+  g.save(); g.translate(x, y); g.rotate(o.r || 0); g.scale(o.s || 1, o.s || 1);
+  g.font = `${o.w || 400} ${px}px ${font}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  if (o.shadow){ g.fillStyle = o.shadow; g.fillText(text, px * .06, px * .07); }
+  if (o.stroke){ g.strokeStyle = o.stroke; g.lineWidth = o.lw || px * .16; g.strokeText(text, 0, 0); }
+  g.fillStyle = fill; g.fillText(text, 0, 0); g.restore();
+}
+// 札（角丸の板に文字）
+function tag(text, x, y, px, bg, fg, o = {}){
+  g.save(); g.translate(x, y); g.rotate(o.r || 0); g.scale(o.s || 1, o.s || 1);
+  g.font = `${o.w || 400} ${px}px ${o.font || D}`; const tw = g.measureText(text).width, pw = px * .5, ph = px * .34;
+  g.fillStyle = o.shadow || 'rgba(0,0,0,.0)'; if (o.shadow){ rr(-tw / 2 - pw + 10, -px / 2 - ph + 12, tw + pw * 2, px + ph * 2, o.rad ?? px * .28); g.fill(); }
+  g.fillStyle = bg; rr(-tw / 2 - pw, -px / 2 - ph, tw + pw * 2, px + ph * 2, o.rad ?? px * .28); g.fill();
+  if (o.line){ g.strokeStyle = o.line; g.lineWidth = o.lineW || 8; g.stroke(); }
+  g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 0, px * .04); g.restore();
+}
+function rr(x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+// ギザギザ
+function burst(x, y, R, n, fill, o = {}){
+  g.save(); g.translate(x, y); g.rotate(o.r || 0); g.scale(o.s || 1, o.s || 1); g.beginPath();
+  for (let i = 0; i < n * 2; i++){ const a = Math.PI * i / n, r = i % 2 ? R * (o.inner || .72) : R; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); }
+  g.closePath(); g.fillStyle = fill; g.fill(); if (o.line){ g.strokeStyle = o.line; g.lineWidth = o.lineW || 10; g.lineJoin = 'round'; g.stroke(); } g.restore();
+}
+function bg(c){ g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = c; g.fillRect(0, 0, W, H); }
+// 場面全体をゆっくり寄せる（止まった画面を作らない）
+function cam(t, a, b, z = .05){ const k = 1 + z * prog(t, a, b - a); g.translate(W / 2, H / 2); g.scale(k, k); g.translate(-W / 2, -H / 2); }
+function card(im, x, y, size, r, s){
+  g.save(); g.translate(x, y); g.rotate(r); g.scale(s, s); const b = size * .055;
+  g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(-size / 2 - b + 8, -size / 2 - b + 10, size + b * 2, size + b * 2);
+  g.fillStyle = WH; g.fillRect(-size / 2 - b, -size / 2 - b, size + b * 2, size + b * 2);
+  if (im) g.drawImage(im, -size / 2, -size / 2, size, size); g.restore();
+}
+
+// ---- 場面 ----
+const SC = CANVAS
+  ? [[0.00, s5], [1.30, sA], [2.55, s6], [4.35, s7], [7.35, sP], [8.50, s10]]
+  : [[0.00, s1], [1.15, s2], [2.00, s3], [2.95, s4], [3.85, s5], [4.95, s6], [6.45, s7], [8.85, s8], [10.00, s9], [10.95, s10]];
+function sA(t, a, b){ // 作家さんの絵を、そのまま、キャンバスに（セール後の版）
+  bg(BL); cam(t, a, b);
+  const L = [['作家さんの絵を', 600, 150, WH, 0], ['そのまま', 830, 300, YE, .2], ['キャンバスに', 1075, 170, WH, .42]];
+  for (const [tx, y, px, c, d] of L){ const s = slam(t, a + d); if (!s) continue; const [sx, sy] = shake(t, a + d, 16);
+    word(tx, 510 + sx, y + sy, fit(tx, D, 860, px), D, c, { s, shadow: c === YE ? K : null }); }
+  const p = outBack(prog(t, a + .62, .2)); if (p > 0) tag('切らない・色も変えない', 510, 1330, 64, PK, WH, { s: p, r: -.04, font: M, w: 900, line: K, lineW: 8 });
+}
+function sP(t, a, b){ // 値段（セール後の版）
+  bg(YE); cam(t, a, b, .07);
+  const q = outBack(prog(t, a + .05, .22)); if (q > 0) tag('キャンバスアート', 510, 540, 64, K, YE, { s: q, r: -.04 });
+  const [sx, sy] = shake(t, a + .1, 24), s = slam(t, a + .1);
+  if (s) word(CFG.price, 510 + sx, 830 + sy, fit(CFG.price, D, 880, 360), D, K, { s, shadow: WH });
+  const p1 = outBack(prog(t, a + .35, .22)), p2 = outBack(prog(t, a + .52, .22));
+  if (p1 > 0) tag('税込・送料込', 510, 1120, 78, PK, WH, { s: p1, r: .03, font: M, w: 900, line: K, lineW: 10 });
+  if (p2 > 0) tag('受注生産', 510, 1300, 84, WH, K, { s: p2, r: -.03, line: K, lineW: 10 });
+}
+function s1(t, a, b){ // BLACK / FRIDAY
+  bg(K); cam(t, a, b);
+  const R = rnd(7);
+  for (let i = 0; i < 7; i++){ const p = outBack(prog(t, a + .25 + i * .07, .22)); if (p <= 0) continue;
+    burst(120 + R() * 840, 200 + R() * 1500, 50 + R() * 60, 10, [YE, PK, GR, BL, OR][i % 5], { s: p, r: t * (i % 2 ? .9 : -.9) + i }); }
+  const [sx, sy] = shake(t, a + .0), [fx, fy] = shake(t, a + .45, 24);
+  const s = slam(t, a); if (s) word('BLACK', 510 + sx + fx, 760 + sy + fy, fit('BLACK', D, 880, 330), D, WH, { s, shadow: PK });
+  const s2 = slam(t, a + .45); if (s2) word('FRIDAY', 510 + fx, 1050 + fy, fit('FRIDAY', D, 880, 300), D, YE, { s: s2, r: -.035 });
+}
+function s2(t, a, b){ // ¥500 OFF
+  bg(YE); cam(t, a, b, .07);
+  const [sx, sy] = shake(t, a, 26), s = slam(t, a);
+  word(CFG.off, 500 + sx, 830 + sy, fit(CFG.off, D, 860, 400), D, K, { s, shadow: WH });
+  const p = outBack(prog(t, a + .22, .25));
+  if (p > 0){ burst(690, 1180, 250, 14, PK, { s: p, r: (t - a) * .8, line: K, lineW: 12 }); word('OFF', 690, 1185, 150, D, WH, { s: p, r: -.12 }); }
+  const q = outBack(prog(t, a + .1, .22)); if (q > 0) tag('BLACK FRIDAY', 330, 520, 54, K, YE, { s: q, r: -.07 });
+}
+function s3(t, a, b){ // 合計¥3,000以上で
+  bg(BL); cam(t, a, b);
+  const L = [['合計', 560, 210, WH, 0], [CFG.min, 800, 330, YE, .2], ['以上で', 1070, 230, WH, .42]];
+  for (const [tx, y, px, c, d] of L){ const s = slam(t, a + d); if (!s) continue; const [sx, sy] = shake(t, a + d, 16);
+    word(tx, 510 + sx, y + sy, fit(tx, D, 860, px), D, c, { s, shadow: tx === CFG.min ? K : null }); }
+  const p = outBack(prog(t, a + .6, .2)); if (p > 0) tag(CFG.off + '引き', 510, 1340, 120, PK, WH, { s: p, r: -.05, line: K, lineW: 10 });
+}
+function s4(t, a, b){ // 日付の流れる帯
+  bg(PK);
+  const line = `${CFG.from} ▶ ${CFG.to}  `, px = 132; g.font = `400 ${px}px ${D}`; const lw = g.measureText(line).width;
+  for (let r = 0; r < 12; r++){
+    const y = 90 + r * 160, dir = r % 2 ? 1 : -1, off = ((t - a) * 520 * dir + r * 137) % lw;
+    g.fillStyle = r % 3 === 1 ? YE : WH; g.textAlign = 'left'; g.textBaseline = 'middle'; g.font = `400 ${px}px ${D}`;
+    for (let x = -lw * 2 + off; x < W + lw; x += lw) g.fillText(line, x, y);
+  }
+  const s = outBack(prog(t, a + .12, .22));
+  if (s > 0){ g.save(); g.translate(510, 880); g.rotate(-.06); g.scale(s, s); g.fillStyle = K; rr(-420, -170, 840, 340, 40); g.fill(); g.restore();
+    word(CFG.days, 510, 880, fit(CFG.days, D, 720, 200), D, WH, { s, r: -.06 }); }
+}
+function s5(t, a, b){ // キャンバスアート、はじめました
+  bg(WH); cam(t, a, b);
+  const p0 = outBack(prog(t, a, .22)); if (p0 > 0){ burst(250, 470, 170, 12, GR, { s: p0, r: (t - a) * .7, line: K, lineW: 10 }); word('NEW', 250, 474, 96, D, K, { s: p0, r: -.14 }); }
+  const s = slam(t, a + .1), s2 = slam(t, a + .3);
+  if (s){ const [sx, sy] = shake(t, a + .1); word('キャンバス', 510 + sx, 800 + sy, fit('キャンバス', D, 880, 230), D, K, { s }); }
+  if (s2){ const [sx, sy] = shake(t, a + .3); word('アート', 510 + sx, 1050 + sy, fit('アート', D, 700, 260), D, PK, { s: s2, shadow: K }); }
+  const p = outBack(prog(t, a + .55, .22)); if (p > 0) tag('はじめました', 510, 1330, 96, BL, WH, { s: p, r: .04 });
+}
+function s6(t, a, b){ // 見本の写真（自社のスーさん）
+  bg(GR); cam(t, a, b, .06);
+  const p = outBack(prog(t, a, .3));
+  if (photo && p > 0){ const pw = 900, ph = pw * photo.height / photo.width;
+    g.save(); g.translate(510, 820); g.rotate(-.045 + .01 * Math.sin((t - a) * 2)); g.scale(p, p);
+    g.fillStyle = K; g.fillRect(-pw / 2 - 16, -ph / 2 - 12, pw + 56, ph + 56); g.fillStyle = WH; g.fillRect(-pw / 2 - 22, -ph / 2 - 22, pw + 44, ph + 44);
+    g.drawImage(photo, -pw / 2, -ph / 2, pw, ph); g.restore(); }
+  const q1 = outBack(prog(t, a + .35, .22)), q2 = outBack(prog(t, a + .55, .22)), q3 = outBack(prog(t, a + .8, .22));
+  if (q1 > 0) tag('100mm角', 330, 440, 110, K, YE, { s: q1, r: -.08 });
+  if (q2 > 0) tag('木枠張り', 660, 1215, 110, PK, WH, { s: q2, r: .06, line: K, lineW: 10 });
+  if (q3 > 0) tag('置いても、掛けても', 510, 1400, 66, WH, K, { s: q3, font: M, w: 900 });
+  if (q1 > 0) tag(CFG.sample, 510, 300, 38, 'rgba(11,11,15,.82)', WH, { s: q1, font: M, w: 800, rad: 30 });
+}
+function s7(t, a, b){ // 作家の絵（全点を同じ大きさで。1点を主役にしない）
+  bg(K);
+  // 30点までは 6列×5段、31〜35点は 7列×5段（絵を少し小さく）。上3段と下2段のあいだを空けて、札が絵に重ならないようにする。全点が画面の安全な範囲に入る
+  const R = rnd(20261127), n = works.length, wide = n > 30, cols = wide ? 7 : 6, size = wide ? 126 : 146, pitch = wide ? 140 : 164, ROWY = [330, 510, 690, 1190, 1370];
+  const order = works.map((_, i) => i); for (let i = n - 1; i > 0; i--){ const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  const z = 1 + .03 * prog(t, a, b - a); g.translate(W / 2, H / 2); g.scale(z, z); g.translate(-W / 2, -H / 2);
+  for (let k = 0; k < n; k++){
+    const i = order[k], col = k % cols, row = Math.floor(k / cols), inRow = Math.min(cols, n - row * cols);
+    const x0 = 512 - (inRow - 1) * pitch / 2;
+    const x = x0 + col * pitch + (R() - .5) * 10, y = ROWY[row] + (R() - .5) * 16, r = (R() - .5) * .16;
+    const appear = a + .05 + (k * 7 % n) * .042, p = outBack(prog(t, appear, .2));
+    if (p > 0) card(imgs[works[i].key], x, y, size, r, p);
+  }
+  const p1 = outBack(prog(t, a + 1.35, .24)), p2 = outBack(prog(t, a + 1.6, .24));
+  if (p1 > 0) tag(CANVAS ? '作家さんの絵が、ずらり' : `作家${CFG.artists}組・${CFG.works}点`, 510, 868, CANVAS ? 74 : 88, YE, K, { s: p1, r: -.025, line: K, lineW: 10 });
+  if (p2 > 0) tag(CFG.price, 345, 1014, 88, WH, K, { s: p2, r: .02, line: K, lineW: 10 });
+  if (p2 > 0) tag('税込・送料込', 782, 1018, 46, PK, WH, { s: p2, font: M, w: 900 });
+  // 上下の空きに流れる帯（読ませる文字ではない。IGの表示に隠れてよい）
+  g.setTransform(1, 0, 0, 1, 0, 0); g.font = `400 84px ${D}`; g.textAlign = 'left'; g.textBaseline = 'middle';
+  const band = CANVAS ? 'CANVAS ART ★ ' : 'BLACK FRIDAY ★ ', bw = g.measureText(band).width;
+  for (const [y, dir, c] of [[130, -1, PK], [1610, 1, YE], [1760, -1, PK]]){
+    const off = ((t - a) * 260 * dir) % bw; g.fillStyle = c;
+    for (let x = -bw * 2 + off; x < W + bw; x += bw) g.fillText(band, x, y);
+  }
+}
+function s8(t, a, b){ // コード
+  bg(YE); cam(t, a, b);
+  const p0 = outBack(prog(t, a, .2)); if (p0 > 0) tag('決済画面でコードを入れる', 510, 560, 60, K, WH, { s: p0, font: M, w: 900 });
+  const s = slam(t, a + .15); const [sx, sy] = shake(t, a + .15, 22);
+  if (s){ g.save(); g.translate(510 + sx, 860 + sy); g.rotate(-.03); g.scale(s, s);
+    g.fillStyle = K; rr(-440 + 12, -170 + 14, 880, 340, 36); g.fill(); g.fillStyle = WH; rr(-440, -170, 880, 340, 36); g.fill();
+    g.setLineDash([26, 18]); g.strokeStyle = K; g.lineWidth = 8; rr(-412, -142, 824, 284, 22); g.stroke(); g.setLineDash([]); g.restore();
+    word(CFG.code, 510 + sx, 866 + sy, fit(CFG.code, D, 740, 170), D, K, { s, r: -.03 }); }
+  const p = outBack(prog(t, a + .5, .22)); if (p > 0){ burst(510, 1310, 230, 14, PK, { s: p, r: (t - a) * .7, line: K, lineW: 12 }); word(CFG.off, 510, 1282, 124, D, WH, { s: p, r: -.08 }); word('引き', 510, 1390, 72, D, WH, { s: p, r: -.08 }); }
+  const q = outBack(prog(t, a + .42, .22)); if (q > 0) tag(`合計${CFG.min}以上で`, 510, 1085, 58, K, YE, { s: q, r: -.03, font: M, w: 900 });
+}
+function s9(t, a, b){ // 期限
+  bg(K); cam(t, a, b, .06);
+  const s = slam(t, a); const [sx, sy] = shake(t, a, 24);
+  if (s){ word(CFG.to, 510 + sx, 760 + sy, fit(CFG.to, D, 820, 330), D, WH, { s, shadow: PK }); }
+  const s2 = slam(t, a + .28); if (s2) word('（月）まで', 510, 1040, fit('（月）まで', D, 760, 190), D, YE, { s: s2 });
+  const w = outCubic(prog(t, a + .4, .3)); g.fillStyle = PK; g.fillRect(130, 1180, 760 * w, 26);
+}
+function s10(t, a, b){ // 終わりの板
+  bg(WH);
+  const R = rnd(31);
+  for (let i = 0; i < 6; i++){ const p = outBack(prog(t, a + .1 + i * .06, .25)); if (p <= 0) continue;
+    burst([170, 880, 250, 820, 540, 110][i], [380, 470, 1640, 1620, 1760, 1780][i], 70 + R() * 50, 10, [YE, PK, GR, BL, OR, PU][i], { s: p, r: (t - a) * (i % 2 ? .5 : -.5) + i }); }
+  const k = 1 + .035 * prog(t, a, b - a), p = outBack(prog(t, a + .05, .3));
+  g.save(); g.translate(510, 800); g.scale(k * p, k * p);
+  g.font = `900 100px ${M}`; const lpx = Math.min(176, 100 * 840 / g.measureText('CHARAMARL').width);
+  g.font = `900 ${lpx}px ${M}`; g.textBaseline = 'middle'; const wa = g.measureText('CHARA').width, wb = g.measureText('MARL').width, x0 = -(wa + wb) / 2;
+  g.textAlign = 'left'; g.fillStyle = OR; g.fillText('CHARA', x0, 0); g.fillStyle = PU; g.fillText('MARL', x0 + wa, 0); g.restore();
+  const q = outBack(prog(t, a + .3, .25)), q2 = outBack(prog(t, a + .5, .25)), q3 = outBack(prog(t, a + .7, .25));
+  if (q > 0) word('キャラクターとアートの市場', 510, 960, 58, M, K, { s: q, w: 900 });
+  if (q2 > 0 && CANVAS){ tag('キャンバスアート', 510, 1130, 76, K, YE, { s: q2, r: -.025 }); tag(CFG.price + '（税込・送料込）', 510, 1262, 54, YE, K, { s: q2, r: .015, line: K, lineW: 8 }); }
+  else if (q2 > 0){ tag('BLACK FRIDAY', 510, 1130, 76, K, YE, { s: q2, r: -.025 }); tag(CFG.until, 510, 1262, 64, YE, K, { s: q2, r: .015, line: K, lineW: 8 }); }
+  if (q3 > 0) tag(CFG.cta, 510, 1410, 60, PK, WH, { s: q3, font: M, w: 900 });
+}
+
+function draw(t){
+  t = cl(t, 0, CFG.total - .001);
+  let i = 0; while (i + 1 < SC.length && t >= SC[i + 1][0]) i++;
+  const a = SC[i][0], b = i + 1 < SC.length ? SC[i + 1][0] : CFG.total;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.save(); SC[i][1](t, a, b); g.restore();
+  // 切り替わりの1コマだけ白く飛ばす
+  if (i > 0 && t - a < 1 / 30){ g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = 'rgba(255,255,255,.55)'; g.fillRect(0, 0, W, H); }
+}
+async function load(){
+  works = await (await fetch('works.json')).json();
+  const ld = (src) => new Promise(res => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+  await Promise.all(works.map(async w => { imgs[w.key] = await ld('img/' + w.key + '.jpg'); }));
+  photo = await ld('img/_photo.jpg');
+  const all = 'BLACKFRIDAYOFNEW0123456789¥,/▶ 合計以上で引き日間だけキャンバスアートはじめました角木枠張り作家組・点（月）までCANVSRT★そのまにを絵が、ずらり受注生産税込送料さん切らない色も変え（）' + Object.values(CFG).join('');
+  await document.fonts.load(`400 100px "Dela Gothic One"`, all);
+  await document.fonts.load(`900 100px "M PLUS Rounded 1c"`, all + 'キャラクターとアートの市場プロフィールのリンクから決済画面でコードを入れる置いても、掛けても見本旅する恐竜スーさん税込送料「」：');
+  await document.fonts.load(`800 100px "M PLUS Rounded 1c"`, all + '見本旅する恐竜スーさん「」：');
+  window.REEL = { draw, total: CFG.total, missing: works.filter(w => !imgs[w.key]).map(w => w.key) };
+  draw(0); window.REEL_READY = true;
+}
+load();
+</script></body></html>

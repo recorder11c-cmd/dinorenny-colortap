@@ -1,0 +1,43 @@
+{
+ "_how": "TAIL=228 PW_CHANNEL=chrome node capture_smb.js rec inkumo 7481 17 → python3 compose_smb.py reel_ig.json → ffmpeg -framerate 30 -i out/f_%04d.jpg -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart charamarl_smartball_ig_v1.mp4（2026-12-11）",
+ "cut": 15.3,
+ "endFrom": 12.7,
+ "timeline": [
+  [
+   0,
+   2.3,
+   "長押しして、はなすと発射"
+  ],
+  [
+   2.3,
+   4.2,
+   "★を3つで FEVER！"
+  ],
+  [
+   4.2,
+   7.7,
+   "穴に入ったピンズを、あつめる"
+  ],
+  [
+   7.7,
+   11.6,
+   "FEVER中は 払い出しが2倍"
+  ],
+  [
+   11.6,
+   12.7,
+   "4つそろった！"
+  ]
+ ],
+ "end": {
+  "l1": "ピンズ",
+  "l2": "スマートボール",
+  "body": [
+   "玉を打って、落ちた穴のピンズをあつめる",
+   "4つそろえば、セットで買える"
+  ],
+  "pill": "ゾロ目で ¥500引き",
+  "url": "charamarl.com/smartball",
+  "cta": "プロフのリンクから遊べる"
+ }
+}

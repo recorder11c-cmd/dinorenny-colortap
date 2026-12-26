@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>CHARAMARL goods-for-artists reel</title>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800;900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script src="common.js"></script>
+<script>
+// 代行販売(作家さん向け・12.5秒): あなたの絵 → アクキーとピンズになる → やることは絵を選ぶだけ(4枚) → 実際の商品が並ぶ+承認済みの一文 → 応募の板
+// 文言は charamarl.com/apply.html の記載(製造・発送・決済はCHARAMARL/作家さんの作業は絵を選ぶところまで/モックとページはCHARAMARLが用意しOK後に公開/
+// 受注生産・費用ゼロ・在庫ゼロ/実費を除いた粗利を折半)と、10/13に承認済みの一文「一般的な推しグッズは全て制作可能です。なんでも相談ください」
+const TOTAL = 12.5;
+const label = labelPill('クリエイターさんへ', OR, 10.05);
+const heads = headlines([[-.1, 3.0, 'あなたのグッズ、', '代わりに売ります。'], [3.2, 7.7, 'やることは、', '絵を選ぶだけ。'], [7.9, 10.05, '推しグッズ、', 'なんでも相談を。']], 84, 450, 100);
+// ① あなたの絵(点線の枠) → 0.9s〜 アクキーとピンズの形になって左右に分かれる
+function yourArt(t){
+  const a = spring(t + .2), sp = spring(t - .95), b = easeIn((t - 2.9) / .3); if (a <= 0 || b >= 1) return;
+  g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(0, -b * 80);
+  const draw1 = (cx, cy, s, shape) => {
+    g.save(); g.translate(cx, cy);
+    if (shape === 'key'){ g.strokeStyle = '#9A958C'; g.lineWidth = 9; g.beginPath(); g.arc(0, -s/2 - 60, 24, 0, 7); g.stroke(); g.lineWidth = 7; g.beginPath(); g.moveTo(0, -s/2 - 36); g.lineTo(0, -s/2); g.stroke(); }
+    g.fillStyle = 'rgba(27,27,31,.12)'; shape === 'pin' ? (g.beginPath(), g.arc(6, 10, s/2, 0, 7)) : rr(-s/2 + 6, -s/2 + 10, s, s, 28); g.fill();
+    g.fillStyle = '#fff'; shape === 'pin' ? (g.beginPath(), g.arc(0, 0, s/2, 0, 7)) : rr(-s/2, -s/2, s, s, 28); g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
+    g.setLineDash([12, 10]); g.lineWidth = 4; g.strokeStyle = 'rgba(27,27,31,.35)'; shape === 'pin' ? (g.beginPath(), g.arc(0, 0, s/2 - 24, 0, 7)) : rr(-s/2 + 24, -s/2 + 24, s - 48, s - 48, 14); g.stroke(); g.setLineDash([]);
+    g.textAlign = 'center'; fitText('あなたの絵', 0, 12, Math.round(s * .12), 900, INK, s - 60);
+    g.restore();
+  };
+  if (sp < .02) draw1(540, 1000, 380, 'card');
+  else { draw1(540 - 200 * sp, 1000 + 40 * sp, 380 - 80 * sp, 'key'); draw1(540 + 200 * sp, 1040, 380 - 120 * sp, 'pin'); }
+  if (sp > .3){ g.save(); g.globalAlpha *= clamp((sp - .3) / .4); g.textAlign = 'center'; fitText('アクキー', 340, 1290, 44, 900, INK); fitText('ピンズ', 740, 1290, 44, 900, INK); g.restore(); }
+  g.restore();
+}
+// ② やることは絵を選ぶだけ: 4枚を0.75秒ごとに積む
+const STEPS = [['絵を選ぶ', '作家さんの作業はここまで'], ['見本とページはおまかせ', 'OKをもらってから公開します'], ['つくる・売る・届ける', '製造・決済・発送はCHARAMARL'], ['費用ゼロ・在庫ゼロ', '受注生産・粗利は作家さんと折半']];
+function steps(t){
+  const b = easeIn((t - 7.6) / .3); if (b >= 1 || t < 3.2) return;
+  STEPS.forEach(([big, small], i) => {
+    const a = spring(t - (3.45 + i * .75)); if (a <= 0) return;
+    const y = 640 + i * 205, w = 820, x = 540 - w/2;
+    g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(540, y + 85); g.scale(.9 + .1 * a, .9 + .1 * a); g.translate(-540, -(y + 85) - b * 60);
+    g.fillStyle = 'rgba(27,27,31,.12)'; rr(x + 6, y + 10, w, 170, 30); g.fill(); g.fillStyle = '#fff'; rr(x, y, w, 170, 30); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();
+    g.fillStyle = i === 0 ? OR : INK; g.beginPath(); g.arc(x + 66, y + 85, 34, 0, 7); g.fill();
+    g.textAlign = 'center'; g.font = `900 40px ${FL}`; g.fillStyle = '#fff'; g.fillText(String(i + 1), x + 66, y + 99);
+    g.textAlign = 'left'; fitText(big, x + 124, y + 80, 54, 900, INK, w - 150); fitText(small, x + 124, y + 134, 38, 800, SUB, w - 150);
+    g.restore();
+  });
+}
+// ③ 実際の商品(アクキー11+ピンズ12)が輪になって回る+承認済みの一文
+function lineup(t){
+  const a = spring(t - 7.9), b = easeIn((t - 10.0) / .3); if (a <= 0 || b >= 1) return;
+  const items = [...GOODS.keyrings, ...GOODS.pins], n = items.length;
+  g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b);
+  items.forEach((it, i) => {
+    const im = IM[it.img]; if (!im) return; const ang = i / n * Math.PI * 2 + (t - 7.9) * .35;
+    const r = 365 * a, cx = 540 + Math.cos(ang) * r, cy = 1060 + Math.sin(ang) * r * .8, h = it.img.startsWith('pins') ? 118 : 175, w = im.width * h / im.height;
+    g.drawImage(im, cx - w / 2, cy - h / 2, w, h);
+  });
+  g.textAlign = 'center'; fitText('アクキー・ピンズ以外も', 540, 990, 40, 900, OR, 440); fitText('一般的な推しグッズは', 540, 1060, 46, 900, INK, 440); fitText('全て制作可能です', 540, 1125, 46, 900, INK, 440);
+  g.restore();
+}
+function draw(t){
+  background(); label(t); heads.forEach(f => f(t)); yourArt(t); steps(t); lineup(t);
+  endBoard(t, 10.2, [['あなたの絵を、グッズに。', 64, 900, INK], ['アクキー ¥1,500・ピンズ ¥1,800', 40, 800, SUB], ['それ以外のグッズも相談できます', 44, 900, INK], ['掲載は無料・グッズは希望する方だけ', 40, 800, SUB]], 'charamarl.com/apply.html', 700);
+}
+(async () => { await loadGoods(); draw(0); window.REEL_READY = true; })();
+window.REEL = { draw, total: TOTAL };
+</script></body></html>

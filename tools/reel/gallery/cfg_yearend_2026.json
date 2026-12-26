@@ -1,0 +1,14 @@
+{
+  "sub": "2026年、ありがとうございました",
+  "subSize": 54,
+  "sub2": "{A}組の作家さんの {N}作品が並んでいます",
+  "sub2Size": 40,
+  "cardSize": [
+    130,
+    205
+  ],
+  "seed": 20261231,
+  "spawnEnd": 4.2,
+  "fadeAt": 5.0,
+  "follow": true
+}

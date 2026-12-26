@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>CHARAMARL goods reel</title>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800;900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script>
+// アクキーPRリール(IG・10秒)。自社キャラ(SUE・PUTTI・MOSSUN / DinoRenny)を横に3本。draw(t) は状態なしで t秒の絵を描く
+// 構成: ①3本がフックに掛かって揺れる → ②1拍ごとに1本ずつ色が変わる「どの色で連れてかえる？」(全6色から選べる)
+//       → ③スマホをかざすとキャラのページ → 画面タップで色が変わる(COLOR TAP) → ④商品の板
+// 本物のアクキーの色は変わらない。②は「選べる6色」、色が変わるのは③のスマホの画面だけ(誤解させない)
+// 文言は charamarl.com/characters/*.html の記載だけ(50mm・全6色・NFCタグ・各¥1,500 税込・送料込・受注生産)
+const W = 1080, H = 1920, cv = document.getElementById('cv'), g = cv.getContext('2d');
+const BG = '#F2EDE2', INK = '#1B1B1F', SUB = '#6B6660', OR = '#F97316', PU = '#8B5CF6';   // 地は COLOR TAP と同じクリーム
+const F = '"M PLUS Rounded 1c", sans-serif', FL = '"Helvetica Neue", Helvetica, Arial, sans-serif';
+const COLORS = [['red', 'BLAZE RED'], ['yellow', 'SUNNY YELLOW'], ['green', 'SLIME GREEN'], ['cyan', 'ICE CYAN'], ['blue', 'GALAXY BLUE'], ['pink', 'NEON PINK']];
+const KEYS = [{ id:'sue', x:270, c0:0 }, { id:'putti', x:540, c0:1 }, { id:'mossun', x:810, c0:4 }];   // 板の右端 x≈930(右120pxの帯に入れない)
+const RAIL_Y = 690, ARM = 236, TOTAL = 10;
+const imgs = {};
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+function spring(t){ if (t <= 0) return 0; const Z = .72, WN = 4 / (Z * .35), WD = WN * Math.sqrt(1 - Z * Z); return 1 - Math.exp(-Z * WN * t) * (Math.cos(WD * t) + Z * WN / WD * Math.sin(WD * t)); }
+const easeIn = x => { x = clamp(x); return x * x * x; };
+function rr(x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+function fitText(txt, x, y, size, weight, col, maxW = 800, font = F){ let s = size; g.font = `${weight} ${s}px ${font}`; while (g.measureText(txt).width > maxW && s > 24){ s -= 2; g.font = `${weight} ${s}px ${font}`; } g.fillStyle = col; g.fillText(txt, x, y); }
+function enter(t0, t1, fn){ return (t) => { const a = spring(t - t0), b = t1 == null ? 0 : easeIn((t - t1) / .28); if (a <= 0 || b >= 1) return; g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.translate(0, (1 - a) * 46 - b * 70); fn(t, a); g.restore(); }; }
+
+// ② 色替え: 1.0s から 0.4秒ごとに、左→中→右の順で1本ずつ次の色へ(9拍で各3回)
+const BEAT0 = 1.0, BEAT = .4, BEATS = 9;
+const beats = Array.from({ length: BEATS }, (_, k) => ({ t: BEAT0 + k * BEAT, i: k % 3 }));
+function colorAt(i, t){ return (KEYS[i].c0 + beats.filter(b => b.i === i && b.t <= t).length) % 6; }
+function lastBeat(i, t){ const b = beats.filter(b => b.i === i && b.t <= t); return b.length ? b[b.length - 1].t : null; }
+
+// ① 吊るし: 上から落ちてフックに掛かり、振り子で揺れて収まる。色が変わると小さく跳ねる。ずっと少しだけ揺れている(止めない)
+function keyring(i, t){
+  const k = KEYS[i], t0 = -.25 + i * .12, drop = spring(t - t0); if (drop <= 0) return;
+  const land = t - (t0 + .3), sw = land > 0 ? .2 * (i % 2 ? -1 : 1) * Math.exp(-2.4 * land) * Math.sin(5.6 * land) : 0;
+  const lb = lastBeat(i, t), kick = lb != null ? .07 * Math.exp(-3.5 * (t - lb)) * Math.sin(9 * (t - lb)) : 0;
+  const ang = sw + kick + .018 * Math.sin(1.3 * t + i * 2.1);
+  const hop = lb != null ? spring(t - lb) : 1, pop = lb != null ? 1 + .06 * Math.sin(Math.PI * clamp((t - lb) / .3)) : 1;   // ぴょん
+  g.save(); g.translate(k.x, RAIL_Y - (1 - drop) * 800); g.rotate(ang);
+  g.strokeStyle = '#9A958C'; g.lineWidth = 9; g.beginPath(); g.arc(0, 30, 26, 0, 7); g.stroke();              // 丸カン
+  g.lineWidth = 7; g.beginPath(); g.moveTo(0, 56); g.lineTo(0, 92); g.stroke();                                 // チェーン
+  g.translate(0, ARM); g.scale(pop, pop);
+  g.fillStyle = 'rgba(27,27,31,.12)'; rr(-120 + 6, -150 + 10, 240, 290, 40); g.fill();
+  g.fillStyle = 'rgba(255,255,255,.88)'; rr(-120, -150, 240, 290, 40); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke();   // アクリル板
+  g.fillStyle = BG; g.beginPath(); g.arc(0, -126, 12, 0, 7); g.fill(); g.lineWidth = 4; g.stroke();             // 穴
+  const im = imgs[`${k.id}_${COLORS[colorAt(i, t)][0]}`]; if (im) g.drawImage(im, -112, -106, 224, 224);
+  g.restore();
+  // 色の名前(色が変わった瞬間だけ出て消える)
+  if (lb != null && t - lb < .75 && t < 4.7){ const a = 1 - clamp((t - lb - .35) / .4); g.save(); g.globalAlpha = a; g.textAlign = 'center'; fitText(COLORS[colorAt(i, t)][1], k.x, RAIL_Y + ARM + 200, 38, 800, INK, 250, FL); g.restore(); }
+  // タップの輪(オレンジの線だけ・光らせない)
+  if (lb != null && t - lb < .45 && t < 4.7){ const u = (t - lb) / .45; g.save(); g.globalAlpha = 1 - u; g.strokeStyle = OR; g.lineWidth = 8 * (1 - u) + 2; g.beginPath(); g.arc(k.x, RAIL_Y + ARM, 60 + 120 * u, 0, 7); g.stroke(); g.restore(); }
+}
+function rail(t){ const a = spring(t + .3); g.save(); g.globalAlpha = clamp(a * 1.6); g.fillStyle = INK; rr(140, RAIL_Y - 8, 800 * a, 16, 8); g.fill(); g.restore(); }
+
+// 文字
+const label = (t) => { const a = spring(t + .25), b = t > 7.3 ? easeIn((t - 7.3) / .28) : 0; if (b >= 1) return; g.save(); g.globalAlpha = clamp(a * 1.6) * (1 - b); g.textAlign = 'center';
+  g.font = `900 40px ${F}`; const s = 'アクリルキーホルダー'; const w = g.measureText(s).width + 64; g.fillStyle = OR; rr(540 - w/2, 286, w, 68, 34); g.fill(); g.fillStyle = '#fff'; g.fillText(s, 540, 334); g.restore(); };
+const headA = [['どの色で、', 0], ['連れてかえる？', 1]].map(([s, i]) => enter(-.1 + i * .14, 4.55, () => { g.textAlign = 'center'; fitText(s, 540, 470 + i * 104, 88, 900, INK); }));
+const subA = enter(1.2, 4.55, (t) => {
+  g.textAlign = 'center'; fitText('全6色から選べる', 540, 1250, 52, 900, INK);
+  // 6色の見本。いま出た色がぴょんと跳ねる
+  const hex = ['#E8322E', '#F5C400', '#3CC24A', '#22C3D6', '#2F55E0', '#E23FB8'];
+  hex.forEach((c, j) => { const hit = beats.filter(b => b.t <= t && colorAt(b.i, b.t) === j).map(b => b.t).pop(); const p = hit != null ? 1 + .25 * Math.sin(Math.PI * clamp((t - hit) / .3)) : 1;
+    g.save(); g.translate(540 + (j - 2.5) * 96, 1345); g.scale(p, p); g.fillStyle = c; g.beginPath(); g.arc(0, 0, 30, 0, 7); g.fill(); g.lineWidth = 5; g.strokeStyle = INK; g.stroke(); g.restore(); });
+});
+const headB = [['スマホをかざすと、', 0], ['キャラのページへ。', 1]].map(([s, i]) => enter(4.75 + i * .14, 7.3, () => { g.textAlign = 'center'; fitText(s, 540, 470 + i * 104, 84, 900, INK); }));
+
+// ③ スマホ: 下から来て真ん中のアクキーにかざす → 電波 → 画面にキャラのページ → 画面タップで色が変わる
+function phone(t){
+  const a = spring(t - 4.85), up = spring(t - 5.45), b = easeIn((t - 7.25) / .3); if (a <= 0 || b >= 1) return;
+  const cx = 540, cy = 1330 + (1 - a) * 900 - 70 * up + b * 900, w = 270, h = 520;
+  // 電波 ))) (5.65〜6.3s)
+  const wt = t - 5.65; if (wt > 0 && wt < .7){ for (let j = 0; j < 3; j++){ const u = clamp((wt - j * .12) / .45); if (u <= 0 || u >= 1) continue; g.save(); g.globalAlpha = 1 - u; g.strokeStyle = OR; g.lineWidth = 7; g.lineCap = 'round'; g.beginPath(); g.arc(cx, cy - h/2 + 10, 40 + 70 * u, Math.PI * 1.2, Math.PI * 1.8); g.stroke(); g.restore(); } }
+  g.save(); g.translate(cx, cy); g.rotate(-.05 * (1 - up));
+  g.fillStyle = 'rgba(27,27,31,.16)'; rr(-w/2 + 8, -h/2 + 12, w, h, 42); g.fill();
+  g.fillStyle = INK; rr(-w/2, -h/2, w, h, 42); g.fill();
+  g.fillStyle = BG; rr(-w/2 + 14, -h/2 + 14, w - 28, h - 28, 30); g.fill();
+  const on = clamp((t - 5.95) / .2);
+  if (on > 0){
+    const taps = [6.45, 6.85], n = taps.filter(x => x <= t).length, ci = (colorAt(1, 99) + n) % 6, lt = n ? t - taps[n - 1] : 1;
+    g.save(); g.globalAlpha = on; g.textAlign = 'center';
+    g.font = `800 28px ${FL}`; g.fillStyle = SUB; g.fillText('COLOR TAP', 0, -h/2 + 66);
+    const pop = 1 + .07 * Math.sin(Math.PI * clamp(lt / .3)); g.save(); g.translate(0, 10); g.scale(pop, pop);
+    const im = imgs[`putti_${COLORS[ci][0]}`]; if (im) g.drawImage(im, -110, -110, 220, 220); g.restore();
+    if (n){ const u = clamp(lt / .5); g.font = `800 28px ${FL}`; g.fillStyle = INK; g.globalAlpha = on * (1 - clamp((lt - .3) / .3)); g.fillText(COLORS[ci][1], 0, h/2 - 66);
+      g.globalAlpha = on * (1 - u); g.strokeStyle = OR; g.lineWidth = 6 * (1 - u) + 2; g.beginPath(); g.arc(30, 40, 24 + 60 * u, 0, 7); g.stroke(); }
+    g.restore();
+  }
+  g.restore();
+}
+// ④ 商品の板(7.45s〜)。後ろでアクキーは揺れ続け、板はゆっくり寄る
+function endBoard(t){
+  const lt = t - 7.45; if (lt <= 0) return; const sc = .97 * spring(lt) * (1 + .012 * Math.max(0, lt - .45));
+  g.save(); g.fillStyle = `rgba(242,237,226,${.55 * clamp(lt / .3)})`; g.fillRect(0, 0, W, H); g.restore();
+  g.save(); g.translate(540, 900); g.scale(sc, sc);
+  g.fillStyle = 'rgba(27,27,31,.14)'; rr(-410 + 10, -330 + 16, 820, 660, 44); g.fill(); g.fillStyle = '#fff'; rr(-410, -330, 820, 660, 44); g.fill(); g.lineWidth = 6; g.strokeStyle = INK; g.stroke();
+  g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = `800 64px ${FL}`; const sp = .10 * 64, wA = g.measureText('CHARA').width + sp * 5, wB = g.measureText('MARL').width + sp * 3;
+  const spaced = (txt, x, col) => { g.fillStyle = col; for (const ch of txt){ g.fillText(ch, x, -250); x += g.measureText(ch).width + sp; } return x; };
+  spaced('MARL', spaced('CHARA', -(wA + wB) / 2, OR), PU);
+  g.textAlign = 'center'; g.font = `900 72px ${F}`; g.fillStyle = INK; g.fillText('アクリルキーホルダー', 0, -140);
+  g.font = `800 42px ${F}`; g.fillStyle = SUB; g.fillText('50mm・全6色・NFCタグ入り', 0, -50);
+  g.font = `900 92px ${FL}`; g.fillStyle = INK; g.fillText('¥1,500', 0, 60); g.font = `800 40px ${F}`; g.fillStyle = SUB; g.fillText('各・税込・送料込・受注生産', 0, 140);
+  g.fillStyle = OR; rr(-300, 200, 600, 96, 48); g.fill(); g.font = `800 46px ${FL}`; g.fillStyle = '#fff'; g.fillText('charamarl.com', 0, 250);
+  g.textBaseline = 'alphabetic'; g.restore();
+}
+function draw(t){
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = BG; g.fillRect(0, 0, W, H);
+  g.fillStyle = 'rgba(27,27,31,.05)'; for (let y = 40; y < H; y += 80) for (let x = 40; x < W; x += 80){ g.beginPath(); g.arc(x, y, 6, 0, 7); g.fill(); }
+  label(t); headA.forEach(f => f(t)); headB.forEach(f => f(t)); subA(t);
+  rail(t); KEYS.forEach((_, i) => keyring(i, t)); phone(t); endBoard(t);
+}
+(async () => {
+  await Promise.all(KEYS.flatMap(k => COLORS.map(([c]) => new Promise(res => { const im = new Image(); im.onload = () => { imgs[`${k.id}_${c}`] = im; res(); }; im.onerror = res; im.src = `/art/colors/${k.id}_${c}.png`; }))));
+  await document.fonts.load('900 88px "M PLUS Rounded 1c"'); await document.fonts.load('800 40px "M PLUS Rounded 1c"');
+  draw(0); window.REEL_READY = true;
+})();
+window.REEL = { draw, total: TOTAL };
+</script></body></html>

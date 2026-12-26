@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>CHARAMARL pins reel</title>
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@800;900&display=swap" rel="stylesheet">
+<style>html,body{margin:0;background:#000}canvas{display:block}</style></head>
+<body><canvas id="cv" width="1080" height="1920"></canvas>
+<script src="common.js"></script>
+<script>
+// ピンズ紹介(10秒): トートバッグに全12種が1拍ずつポンと留まる(ドームがキラッと光る) → 4個セット(作家をまたいで混ぜられる) → 商品の板
+// キラッ: ドームのガラス面に斜めの光の筋が走り、左上に小さな星が瞬く(ユーザー指定 10/24。光らせない縛りの例外)
+// 文言は charamarl.com/characters/pins.html の記載(全12種・丸25mm・ドーム加工・単品¥1,800・4個セット¥4,400=1個¥1,100・税込・送料込・受注生産)
+const TOTAL = 10, PIN = 168, COLS = [255, 445, 635, 825], ROWS = [880, 1065, 1250];
+const SET = [0, 3, 4, 6];   // 4個セットの例: スー・ユルクレイジー・だんな・モニィ(全部ちがう作家)
+const label = labelPill('ピンズ（丸25mm）', PU, 7.3);
+const heads = headlines([[-.1, 3.95, '推しを、', '留めよう。'], [4.15, 7.3, '4個セットなら、', '1個 ¥1,100。']], 84, 450, 100);
+const sub = enter(4.6, 7.3, () => { g.textAlign = 'center'; fitText('作家さんをまたいで混ぜられる', 540, 640, 44, 900, SUB); });
+function bag(t){
+  const a = spring(t + .2); if (a <= 0) return;
+  g.save(); g.globalAlpha = clamp(a * 1.6); g.translate(0, (1 - a) * 80);
+  g.strokeStyle = INK; g.lineWidth = 14; g.lineCap = 'round';
+  g.beginPath(); g.moveTo(360, 760); g.bezierCurveTo(360, 640, 470, 640, 470, 760); g.stroke();   // 持ち手
+  g.beginPath(); g.moveTo(610, 760); g.bezierCurveTo(610, 640, 720, 640, 720, 760); g.stroke();
+  g.fillStyle = 'rgba(27,27,31,.12)'; rr(150 + 8, 750 + 12, 780, 640, 36); g.fill();
+  g.fillStyle = '#E4D9C3'; rr(150, 750, 780, 640, 36); g.fill(); g.lineWidth = 6; g.stroke();
+  g.strokeStyle = 'rgba(27,27,31,.18)'; g.lineWidth = 3; g.setLineDash([12, 10]); rr(176, 776, 728, 588, 24); g.stroke(); g.setLineDash([]);   // ステッチ
+  g.restore();
+}
+// いつ光るか: 留まった直後 / 4.0sに左上から波のように / セットに選ばれた瞬間 / 板の前にもう一度
+function glints(i){ const k = SET.indexOf(i), r = Math.floor(i / 4), c = i % 4; const a = [-.08 + i * .27 + .22, 3.75 + (r + c) * .12]; if (k >= 0) a.push(4.75 + k * .3); a.push(6.6 + (r + c) * .1); return a; }
+function glint(dt){
+  const u = dt / .5; if (u <= 0 || u >= 1.3) return; const R = PIN / 2;
+  g.save(); g.beginPath(); g.arc(0, 0, R - 2, 0, 7); g.clip();
+  if (u < 1){ const p = -R * 1.6 + u * R * 3.2; g.rotate(-Math.PI / 4);   // 斜めの光の筋が左上→右下へ
+    const gr = g.createLinearGradient(p - 26, 0, p + 26, 0); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(.5, 'rgba(255,255,255,.85)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(p - 26, -R * 2, 52, R * 4); }
+  g.restore();
+  const s = Math.sin(Math.PI * clamp((u - .35) / .7)); if (s <= 0) return;   // 左上の星
+  g.save(); g.translate(-R * .45, -R * .5); g.scale(s, s); g.fillStyle = '#fff';
+  g.beginPath(); for (let j = 0; j < 8; j++){ const r = j % 2 ? 6 : 26, a = j * Math.PI / 4 - Math.PI / 2; g.lineTo(Math.cos(a) * r, Math.sin(a) * r); } g.closePath(); g.fill(); g.restore();
+}
+function pin(i, x, y, t){
+  const it = GOODS.pins[i], im = it && IM[it.img]; if (!im) return;
+  const t0 = -.08 + i * .27, a = spring(t - t0); if (a <= 0) return;   // 0フレーム目から1つ目が留まりかけている
+  const inSet = SET.includes(i), focus = clamp((t - 4.4) / .3) * (1 - clamp((t - 7.2) / .3));
+  const k = SET.indexOf(i), pick = inSet ? spring(t - (4.7 + k * .3)) : 0;
+  const s = (1.5 - .5 * a) * (inSet ? 1 + .12 * pick * focus : 1), wob = .03 * Math.sin(1.1 * t + i);
+  g.save(); g.translate(x, y); g.rotate(wob); g.scale(s, s); g.globalAlpha = clamp(a * 2) * (inSet ? 1 : 1 - .6 * focus);
+  g.fillStyle = 'rgba(27,27,31,.22)'; g.beginPath(); g.arc(4, 8, PIN / 2, 0, 7); g.fill();
+  g.drawImage(im, -PIN / 2, -PIN / 2, PIN, PIN);
+  for (const tg of glints(i)) glint(t - tg);
+  g.restore();
+  if (inSet && pick > 0 && focus > 0){ g.save(); g.globalAlpha = focus; g.strokeStyle = OR; g.lineWidth = 8; g.beginPath(); g.arc(x, y, PIN / 2 * 1.12 + 12, 0, 7 * clamp(pick)); g.stroke(); g.restore(); }
+}
+function draw(t){
+  background(); label(t); heads.forEach(f => f(t)); sub(t); bag(t);
+  let i = 0; for (const y of ROWS) for (const x of COLS) pin(i++, x, y, t);
+  endBoard(t, 7.45, [['ピンズ（丸25mm）', 70, 900, INK], ['全12種・ドーム加工・台紙AR付き', 40, 800, SUB], ['単品 ¥1,800', 76, 900, INK, FL], ['4個セット ¥4,400', 56, 900, INK, FL], ['税込・送料込・受注生産', 40, 800, SUB]], 'charamarl.com', 760);
+}
+(async () => { await loadGoods(); draw(0); window.REEL_READY = true; })();
+window.REEL = { draw, total: TOTAL };
+</script></body></html>

@@ -1,2 +1,6 @@
 img/
 frames/
+!cfg_yearend_2026.json
+!cfg_mosaic_2026.json
+out/
+!cfg_nenga_2027.json

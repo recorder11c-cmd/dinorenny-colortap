@@ -8,56 +8,79 @@
 // 参考リールと同じ構成: 無地の地 → 作品カードが上から降って積み上がる → 画面が埋まったら白くフェード → ロゴがポンと出る → 保持。7秒・60tick/s
 const { Engine, Bodies, Body, Composite } = Matter;
 const W = 1080, H = 1920, cv = document.getElementById('cv'), g = cv.getContext('2d');
-const CFG = window.REEL_CFG || { bg:'#8B5CF6', dots:true, total:7, title:'CHARAMARL', sub:'キャラクターとアートの市場', sub2:'作品から、作家の活動場所へ', url:'charamarl.com', cardSize:[150, 240] };
-let cards = [], imgs = {}, bodies = [], t = 0, spawnAcc = 0, order = [];
+// follow:true=山が高くなるぶん、画面が上へついていく(枚数が多くても、全部の作品が一度は画面に入る)。spawnEnd=降らせ終わる秒、fadeAt=白くなりはじめる秒
+// 設定は capture_reel.js の --cfg <json> で上書きできる(無い項目はここの値)。subSize=1行目の文字の大きさ、seed=並びの種
+const CFG = Object.assign({ bg:'#8B5CF6', dots:true, total:7, title:'CHARAMARL', sub:'キャラクターとアートの市場', sub2:'作品から、作家の活動場所へ', url:'charamarl.com', cardSize:[150, 240], subSize:64, sub2Size:40, seed:20261017, spawnEnd:3.6, fadeAt:4.0, follow:false }, window.REEL_CFG || {});
+let cards = [], imgs = {}, bodies = [], t = 0, spawnAcc = 0, order = [], camY = 0;
 const engine = Engine.create({ positionIterations:8, velocityIterations:6 }); engine.gravity.y = 1.6;
-Composite.add(engine.world, [Bodies.rectangle(W/2, H+60, W*2, 120, { isStatic:true, friction:.9 }), Bodies.rectangle(-60, H/2, 120, H*3, { isStatic:true }), Bodies.rectangle(W+60, H/2, 120, H*3, { isStatic:true })]);
+Composite.add(engine.world, [Bodies.rectangle(W/2, H+60, W*2, 120, { isStatic:true, friction:.9 }), Bodies.rectangle(-60, -H*5, 120, H*14, { isStatic:true }), Bodies.rectangle(W+60, -H*5, 120, H*14, { isStatic:true })]);
 function rnd(seed){ let s = seed >>> 0; return () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
-const R = rnd(20261017);
+const R = rnd(CFG.seed);
 async function load(){
   cards = await (await fetch('cards.json')).json();
   await Promise.all(cards.map(c => new Promise(res => { const im = new Image(); im.onload = () => { imgs[c.id] = im; res(); }; im.onerror = res; im.src = 'img/' + c.id + '.jpg'; })));
   order = cards.slice(); for (let i = order.length - 1; i > 0; i--){ const j = Math.floor(R() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+  for (let i = 0; i < OPEN_CARDS && bodies.length < order.length; i++) spawn(260 + i * 120 + R() * 80);
   await document.fonts.load('900 120px "M PLUS Rounded 1c"');
   window.REEL_READY = true;
 }
+function spawn(y){
+  const c = order[bodies.length], sz = CFG.cardSize[0] + R() * (CFG.cardSize[1] - CFG.cardSize[0]);
+  const b = Bodies.rectangle(80 + R() * (W - 160), y ?? -camY - sz - R() * 300, sz, sz, { friction:.8, frictionStatic:1, restitution:.05, density:.002, chamfer:{ radius: 0 } });
+  Body.setAngle(b, (R() - .5) * 1.2); Body.setAngularVelocity(b, (R() - .5) * .2); Body.setVelocity(b, { x:(R() - .5) * 6, y: 8 + R() * 10 });
+  b.plugin = { id:c.id, sz, seen:false, born:t }; bodies.push(b); Composite.add(engine.world, b);
+}
+// 1フレーム目から作品が見えるように、最初の数枚は画面の上半分に置いてから落とす(空の画面で始めない)
+const OPEN_CARDS = 6;
 // 降らせる: 0.3s〜3.6s の間に全部出す(序盤はまばら、だんだん密に)
-const SPAWN_START = .3, SPAWN_END = 3.6;
+const SPAWN_START = .3, SPAWN_END = CFG.spawnEnd;
 function tick(){
   const dt = 1/60; t += dt;
   if (t >= SPAWN_START && t <= SPAWN_END && bodies.length < order.length){
     const prog = (t - SPAWN_START) / (SPAWN_END - SPAWN_START);
-    const rate = 8 + 70 * prog;      // 個/秒
+    // 143枚のときの出し方(8→78個/秒)を、枚数に合わせて伸ばす(枚数が増えても全部が SPAWN_END までに出る)
+    const rate = CFG.follow ? (order.length - OPEN_CARDS) / (SPAWN_END - SPAWN_START) * (.6 + .8 * prog)      // ついていくときは、ほぼ一定の速さで出す
+      : (8 + 70 * prog) * Math.max(1, (order.length - OPEN_CARDS) / 141);      // 個/秒
     spawnAcc += rate * dt;
-    while (spawnAcc >= 1 && bodies.length < order.length){
-      spawnAcc -= 1; const c = order[bodies.length];
-      const sz = CFG.cardSize[0] + R() * (CFG.cardSize[1] - CFG.cardSize[0]);
-      const b = Bodies.rectangle(80 + R() * (W - 160), -sz - R() * 300, sz, sz, { friction:.8, frictionStatic:1, restitution:.05, density:.002, chamfer:{ radius: 0 } });
-      Body.setAngle(b, (R() - .5) * 1.2); Body.setAngularVelocity(b, (R() - .5) * .2); Body.setVelocity(b, { x:(R() - .5) * 6, y: 8 + R() * 10 });
-      b.plugin = { id:c.id, sz }; bodies.push(b); Composite.add(engine.world, b);
-    }
+    while (spawnAcc >= 1 && bodies.length < order.length){ spawnAcc -= 1; spawn(); }
   }
   Engine.update(engine, 1000/60);
+  // 白くなる前(4.0秒まで)に、カードの中心が画面の中に入ったかを覚える(全作品が一度は映ったかの確認用)
+  if (CFG.follow){
+    // 山のてっぺん(止まりかけのカードの上の辺・上から5番目)が、画面の上から frac の高さに来るように、画面を上へ送る
+    const tops = bodies.filter(b => t - b.plugin.born > .35 && b.speed < 4).map(b => b.position.y - b.plugin.sz / 2).sort((a, b) => a - b);
+    if (tops.length >= 8){
+      const prog = Math.min(1, Math.max(0, (t - SPAWN_START) / (SPAWN_END - SPAWN_START)));
+      const frac = .30 * (1 - Math.max(0, (prog - .7) / .3));      // 降らせ終わるころには、山が画面の上まで届く
+      // 降らせ終わったら、いちばん上のカードまで画面に入れる(山のてっぺんに乗ったカードを見切れさせない)
+      const target = Math.max(0, prog >= 1 ? .09 * H - tops[0] : frac * H - tops[4]);
+      camY += (target - camY) * .07;
+    }
+  }
+  if (t < CFG.fadeAt) for (const b of bodies){ const sy = b.position.y + camY; if (!b.plugin.seen && sy > 0 && sy < H && b.position.x > 0 && b.position.x < W) b.plugin.seen = true; }
 }
 function rr(x, y, w, h, r){ g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function draw(){
   g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = CFG.bg; g.fillRect(0, 0, W, H);
-  if (CFG.dots){ g.fillStyle = 'rgba(255,255,255,.18)'; for (let y = 40; y < H; y += 80) for (let x = 40; x < W; x += 80){ g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); } }
+  if (CFG.dots){ g.fillStyle = 'rgba(255,255,255,.18)'; const oy = (camY * .5) % 80; for (let y = 40 - 80 + oy; y < H + 80; y += 80) for (let x = 40; x < W; x += 80){ g.beginPath(); g.arc(x, y, 7, 0, 7); g.fill(); } }
   for (const b of bodies){
     const im = imgs[b.plugin.id]; if (!im) continue; const s = b.plugin.sz, pad = 10;
-    g.save(); g.translate(b.position.x, b.position.y); g.rotate(b.angle);
+    const sy = b.position.y + camY; if (sy < -s || sy > H + s) continue;
+    g.save(); g.translate(b.position.x, sy); g.rotate(b.angle);
     g.shadowColor = 'rgba(0,0,0,.28)'; g.shadowBlur = 18; g.shadowOffsetY = 6;
     g.fillStyle = '#fff'; rr(-s/2, -s/2, s, s, 14); g.fill(); g.shadowColor = 'transparent';
     g.save(); rr(-s/2 + pad, -s/2 + pad, s - pad*2, s - pad*2, 8); g.clip(); g.drawImage(im, -s/2 + pad, -s/2 + pad, s - pad*2, s - pad*2); g.restore();
     g.restore();
   }
   // 白フェード(4.0s→4.6s)とロゴ(4.5sからバウンスで登場)
-  const fade = Math.min(1, Math.max(0, (t - 4.0) / .6));
+  const fade = Math.min(1, Math.max(0, (t - CFG.fadeAt) / .6));
   if (fade > 0){ g.fillStyle = `rgba(255,255,255,${.84 * fade})`; g.fillRect(0, 0, W, H); }
-  const lt = t - 4.5;
+  const lt = t - (CFG.fadeAt + .5);
   if (lt > 0){
-    const ease = lt < .45 ? 1 + 0.35 * Math.sin(Math.min(1, lt/.45) * Math.PI) * (1 - lt/.45) : 1;   // ポンと出て少し戻る
-    const sc = Math.min(1, lt / .18) * ease;
+    // ばね(減衰比0.72・約0.35秒で収まる)で出す。行き過ぎは4%弱まで: 大きく弾むとAIっぽく安く見える
+    const Z = .72, WN = 4 / (Z * .35), WD = WN * Math.sqrt(1 - Z * Z);
+    const spring = 1 - Math.exp(-Z * WN * lt) * (Math.cos(WD * lt) + Z * WN / WD * Math.sin(WD * lt));
+    const sc = .97 * spring * (1 + .012 * Math.max(0, lt - .45));   // 出たあとも止めない: ゆっくり寄る
     const INK = '#1B1B1F', F = '"M PLUS Rounded 1c", sans-serif', FL = '"Helvetica Neue", Helvetica, Arial, sans-serif', OR = '#F97316', PU = '#8B5CF6';
     g.save(); g.translate(W/2, H/2 - 60); g.scale(sc, sc);
     // 白い板(サイトのロゴと同じ配色: CHARA=オレンジ / MARL=紫)
@@ -67,12 +90,15 @@ function draw(){
     const drawSpaced = (txt, x, y, col) => { g.fillStyle = col; for (const ch of txt){ g.fillText(ch, x, y); x += g.measureText(ch).width + sp; } return x; };
     x0 = drawSpaced('CHARA', x0, -80, OR); drawSpaced('MARL', x0, -80, PU);
     g.textAlign = 'center'; g.font = `80px ${F}`; g.fillStyle = INK; g.fillText('🎪', 0, -190);
-    g.textAlign = 'center'; g.font = `900 64px ${F}`; g.fillStyle = INK; g.fillText(CFG.sub, 0, 52);
-    g.font = `800 40px ${F}`; g.fillStyle = '#6B6660'; g.fillText(CFG.sub2, 0, 140);
+    g.textAlign = 'center'; g.font = `900 ${CFG.subSize}px ${F}`; g.fillStyle = INK; g.fillText(CFG.sub, 0, 52);
+    g.font = `800 ${CFG.sub2Size}px ${F}`; g.fillStyle = '#6B6660'; g.fillText(CFG.sub2, 0, 140);
     g.font = `800 46px ${FL}`; g.fillStyle = PU; g.fillText(CFG.url, 0, 218);
     g.restore();
   }
 }
 load();
-window.REEL = { tick, draw, get t(){ return t; }, get n(){ return bodies.length; } };
+window.REEL = { tick, draw, get t(){ return t; }, get n(){ return bodies.length; }, get total(){ return order.length; }, get cam(){ return Math.round(camY); },
+  get unseenInfo(){ return bodies.filter(b => !b.plugin.seen).map(b => ({ born:+b.plugin.born.toFixed(2), sy:Math.round(b.position.y + camY), x:Math.round(b.position.x) })); },
+  get unseen(){ return bodies.filter(b => !b.plugin.seen).map(b => b.plugin.id).concat(order.slice(bodies.length).map(c => c.id)); },
+  textWidths(){ const F = '"M PLUS Rounded 1c", sans-serif'; g.font = `900 ${CFG.subSize}px ${F}`; const a = g.measureText(CFG.sub).width; g.font = `800 ${CFG.sub2Size}px ${F}`; return [a, g.measureText(CFG.sub2).width]; } };
 </script></body></html>
